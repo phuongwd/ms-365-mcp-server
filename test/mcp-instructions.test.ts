@@ -107,6 +107,20 @@ describe('buildMcpServerInstructions', () => {
     );
     expect(s).toContain('relative Microsoft Graph paths, not absolute URLs');
   });
+
+  it('keeps mail-lean to one short line about its own tools', () => {
+    const s = buildMcpServerInstructions({
+      ...baseCtx,
+      readOnly: true,
+      multiAccount: true,
+      mailLean: true,
+      discovery: false,
+    });
+    expect(s).toContain('Read-only Outlook mail');
+    expect(s).toContain('Pass account');
+    expect(s).not.toMatch(/download-bytes|fetchAllPages|\$select/);
+    expect(s.length).toBeLessThan(200);
+  });
 });
 
 describe('hybrid instructions', () => {

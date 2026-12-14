@@ -26,6 +26,13 @@ const PRESET_META: Record<
   mail: {
     description: 'Email operations (read, send, manage folders, attachments)',
   },
+  // Lean, read-only mail for agents billed per token: the CLI also turns on --read-only and
+  // the compact tool shapes (lib/mail-lean.ts). No byte readers.
+  'mail-lean': {
+    description:
+      'Read-only mail with compact output: list/search messages, read one as text, list folders',
+    omitUniversalUtilities: true,
+  },
   calendar: {
     description: 'Calendar and event management',
   },

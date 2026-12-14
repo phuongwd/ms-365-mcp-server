@@ -660,6 +660,32 @@ describe('CLI Module', () => {
     });
   });
 
+  describe('--preset mail-lean', () => {
+    it('turns on read-only and the compact mail tools', () => {
+      commanderMocks.mockCommand.opts.mockReturnValue({ preset: 'mail-lean' });
+      const options = parseArgs();
+      expect(options.readOnly).toBe(true);
+      expect(options.mailLean).toBe(true);
+      const tools = new RegExp(options.enabledTools!, 'i');
+      expect(tools.test('list-mail-messages')).toBe(true);
+      expect(tools.test('send-mail')).toBe(false);
+    });
+
+    it('leaves other presets as they are', () => {
+      commanderMocks.mockCommand.opts.mockReturnValue({ preset: 'mail' });
+      const options = parseArgs();
+      expect(options.readOnly).toBeUndefined();
+      expect(options.mailLean).toBeUndefined();
+    });
+
+    it('refuses --discovery', () => {
+      commanderMocks.mockCommand.opts.mockReturnValue({ preset: 'mail-lean', discovery: true });
+      parseArgs();
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining('--discovery'));
+      expect(process.exit).toHaveBeenCalledWith(1);
+    });
+  });
+
   describe('--preset with --enable-attachment-urls', () => {
     const allows = (tools: string | undefined, name: string) => new RegExp(tools!, 'i').test(name);
 

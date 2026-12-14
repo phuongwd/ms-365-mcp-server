@@ -16,6 +16,7 @@ Every preset also includes the account tools (`login`, `logout`, `verify-login`,
 | `excel`       | [full](#excel-full)<br>[read only](#excel-read-only)             |    25<br>9 |   1<br>1 | -<br>-               | Excel spreadsheet operations                                                                                                           |
 | `files`       | [full](#files-full)<br>[read only](#files-read-only)             |   26<br>14 |   3<br>2 | -<br>-               | OneDrive file and folder operations                                                                                                    |
 | `mail`        | [full](#mail-full)<br>[read only](#mail-read-only)               |   50<br>19 |   5<br>3 | -<br>-               | Email operations (read, send, manage folders, attachments)                                                                             |
+| `mail-lean`   | [full](#mail-lean-full)<br>[read only](#mail-lean-read-only)     |     3<br>3 |   1<br>1 | -<br>-               | Read-only mail with compact output: list/search messages, read one as text, list folders                                               |
 | `onedrive`    | [full](#onedrive-full)<br>[read only](#onedrive-read-only)       |   24<br>12 |   2<br>1 | -<br>-               | OneDrive app only: drive and file operations, excluding Excel                                                                          |
 | `onenote`     | [full](#onenote-full)<br>[read only](#onenote-read-only)         |   29<br>17 |   5<br>2 | -<br>-               | OneNote notebook operations                                                                                                            |
 | `outlook`     | [full](#outlook-full)<br>[read only](#outlook-read-only)         |   97<br>37 |   8<br>6 | -<br>-               | Outlook app only: mail, calendar and contacts                                                                                          |
@@ -1087,6 +1088,34 @@ Scopes (3):
 - `Mail.Read`
 - `MailboxSettings.Read`
 - `User.Read`
+
+## `mail-lean` full
+
+Read-only mail with compact output: list/search messages, read one as text, list folders
+
+Tools (3):
+
+- `get-mail-message`
+- `list-mail-folders`
+- `list-mail-messages`
+
+Scopes (1):
+
+- `Mail.Read`
+
+## `mail-lean` read only
+
+Read-only mail with compact output: list/search messages, read one as text, list folders
+
+Tools (3):
+
+- `get-mail-message`
+- `list-mail-folders`
+- `list-mail-messages`
+
+Scopes (1):
+
+- `Mail.Read`
 
 ## `onedrive` full
 

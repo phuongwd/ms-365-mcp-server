@@ -9,6 +9,8 @@ export type McpInstructionsContext = {
   attachmentUrlsEnabled?: boolean;
   /** A tool filter (--enabled-tools, its file, --preset or --allowed-scopes) is in effect. */
   toolsFiltered?: boolean;
+  /** --preset mail-lean: only the compact mail read tools, so only a line about them. */
+  mailLean?: boolean;
 };
 
 function buildGeneralMcpInstructions(opts: McpInstructionsContext): string {
@@ -59,6 +61,13 @@ const DISCOVERY_MODE_INSTRUCTIONS_ADDON =
 export function buildMcpServerInstructions(
   opts: McpInstructionsContext & { discovery: boolean; eagerTools?: string[] }
 ): string {
+  if (opts.mailLean) {
+    // The general text is about tools and query options this surface does not have.
+    return (
+      'Read-only Outlook mail. search takes KQL; Graph cannot combine it with filter.' +
+      (opts.multiAccount ? ' Pass account (an email address) on every call.' : '')
+    );
+  }
   const general = buildGeneralMcpInstructions(opts);
   if (!opts.discovery) return general;
   const eager = opts.eagerTools?.length

@@ -137,11 +137,13 @@ describe('utility tools in presets', () => {
   // download-bytes and download-bytes-to-file are universal Graph binary readers (base64 vs stream
   // to disk), so no preset - current or future - should be able to find a resource without being
   // able to read its bytes. teams-write is the one deliberate exception: a send-only preset must
-  // not carry byte readers (its own contract test pins that exclusion).
+  // not carry byte readers (its own contract test pins that exclusion). mail-lean is the other:
+  // it serves only compact text, and attachment bytes are not part of it.
   it.each(['download-bytes', 'download-bytes-to-file'])(
-    '%s is available in every preset except teams-write (universal binary reader)',
+    '%s is available in every preset except teams-write and mail-lean (universal binary reader)',
     (tool) => {
-      for (const preset of namedPresets.filter((name) => name !== 'teams-write')) {
+      const withoutBytes = ['teams-write', 'mail-lean'];
+      for (const preset of namedPresets.filter((name) => !withoutBytes.includes(name))) {
         expect(inPreset(preset, tool), `${tool} missing from ${preset}`).toBe(true);
       }
     }
