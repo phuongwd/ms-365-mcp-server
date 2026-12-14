@@ -100,6 +100,7 @@ import {
   type GraphMessage,
   type MailTextEntry,
 } from './lib/mail-text.js';
+import { LEAN_MAIL_TOOLS, leanAccountDescription, type LeanMailKind } from './lib/mail-lean.js';
 import { describeToolSchema, describeUtilityToolSchema } from './lib/tool-schema.js';
 import {
   ACCEPT_VALUE_ERROR,
@@ -158,6 +159,8 @@ interface EndpointConfig {
   supportsTimezone?: boolean;
   supportsExpandExtendedProperties?: boolean;
   supportsDraftAttachmentInventory?: boolean;
+  // --preset mail-lean serves this endpoint with the compact shape of that name (lib/mail-lean.ts)
+  mailLean?: LeanMailKind;
   llmTip?: string;
   // Replaces the Microsoft-supplied base description everywhere it is surfaced (tool
   // registration, BM25 discovery index, search-tools, get-tool-schema). Use when the
@@ -3146,6 +3149,69 @@ function registerUtilityToolWithMcp(
   );
 }
 
+// --preset mail-lean: the lean definition of a mail read endpoint, run as a utility tool
+// (same audit and strict-params handling) under the endpoint's own name and scopes.
+const leanMailUtilities = new Map<string, UtilityTool>();
+function leanMailUtility(alias: string, kind: LeanMailKind | undefined): UtilityTool | undefined {
+  const def = kind ? LEAN_MAIL_TOOLS[kind] : undefined;
+  if (!def) return undefined;
+  const cached = leanMailUtilities.get(alias);
+  if (cached) return cached;
+  const fail = (error: string): CallToolResult => ({
+    content: [{ type: 'text', text: JSON.stringify({ error }) }],
+    isError: true,
+  });
+  const utility: UtilityTool = {
+    name: alias,
+    method: 'GET',
+    path: `tool:${alias}`,
+    description: def.description,
+    readOnlyHint: true,
+    openWorldHint: true,
+    buildSchema: (ctx) =>
+      ctx.multiAccount
+        ? {
+            ...def.schema,
+            account: z.string().optional().describe(leanAccountDescription(ctx.accountNames)),
+          }
+        : { ...def.schema },
+    execute: async (params, { graphClient, authManager }) => {
+      const accountParam = params.account as string | undefined;
+      try {
+        const accountModeError = await checkAccountParamInBearerMode(accountParam, authManager);
+        if (accountModeError) return fail(accountModeError);
+        let accessToken: string | undefined;
+        if (authManager && !authManager.isOAuthModeEnabled() && !getRequestTokens()) {
+          accessToken = await authManager.getTokenForAccount(accountParam);
+        }
+        return await def.execute<CallToolResult>(params, {
+          getJson: async (endpoint, headers) => {
+            const response = await graphClient.graphRequest(endpoint, {
+              headers,
+              accessToken,
+              forceJsonOutput: true,
+            });
+            if (response?.isError) return { error: response as CallToolResult };
+            const text = response?.content?.[0]?.text;
+            try {
+              return { data: JSON.parse(typeof text === 'string' ? text : '') };
+            } catch {
+              return { error: fail('Unexpected non-JSON response from Microsoft Graph.') };
+            }
+          },
+          normalizeQuery: (q) =>
+            normalizeSearchQueryParam(q, '/me/messages', alias) ??
+            normalizeSkiptokenQueryParam(q, alias),
+        });
+      } catch (error) {
+        return fail((error as Error).message);
+      }
+    },
+  };
+  leanMailUtilities.set(alias, utility);
+  return utility;
+}
+
 // Every nested `body` field in the generated clients is an itemBody, so an @odata.type
 // naming it is the only one that belongs inside a body we just moved fields into
 function namesNestedBodyType(value: unknown): boolean {
@@ -4461,6 +4527,8 @@ export interface GraphToolRegistrationOptions {
   mcpApps?: boolean;
   /** Reject tool calls containing unrecognized parameters instead of silently dropping them. */
   strictParams?: boolean;
+  /** --preset mail-lean: serve the mail read tools with the compact shapes of lib/mail-lean.ts. */
+  mailLean?: boolean;
 }
 
 /** What registerGraphTools passes to fit each tool into the connector definition budget. */
@@ -4781,6 +4849,14 @@ export function registerGraphTools(
       getDefaultTimezone() ?? '',
     ].join('|'),
   };
+  const utilityCtx: UtilityToolContext = {
+    graphClient,
+    authManager,
+    multiAccount,
+    accountNames,
+    userFields,
+    strictParams,
+  };
   const prunedForBudget: PrunedForBudget[] = [];
   const registeredGraphTools = new Map<
     string,
@@ -4823,6 +4899,23 @@ export function registerGraphTools(
     if (missingScopes.length > 0) {
       disabledByAllowedScopes.push({ toolName: tool.alias, missingScopes });
       skippedCount++;
+      continue;
+    }
+
+    const lean = options.mailLean
+      ? leanMailUtility(tool.alias, endpointConfig?.mailLean)
+      : undefined;
+    if (lean) {
+      try {
+        const leanSchema = z.object(lean.buildSchema(utilityCtx));
+        const inputSchema = strictParams ? leanSchema.strict() : leanSchema;
+        servedSchemaBytes += measureInputSchemaBytes(inputSchema);
+        registerUtilityToolWithMcp(server, lean, utilityCtx, inputSchema);
+        registeredCount++;
+      } catch (error) {
+        logger.error(`Failed to register tool ${tool.alias}: ${(error as Error).message}`);
+        failedCount++;
+      }
       continue;
     }
 
@@ -4869,14 +4962,6 @@ export function registerGraphTools(
     );
   }
 
-  const utilityCtx: UtilityToolContext = {
-    graphClient,
-    authManager,
-    multiAccount,
-    accountNames,
-    userFields,
-    strictParams,
-  };
   for (const utility of UTILITY_TOOLS) {
     if (!isUtilityToolAvailable(utility, { readOnly, httpMode, scopeMode })) continue;
     if (enabledToolsRegex && !enabledToolsRegex.test(utility.name)) continue;

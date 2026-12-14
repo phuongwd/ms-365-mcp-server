@@ -11,6 +11,7 @@ import { assertSignoffMarkersVisible } from './lib/message-signoff.js';
 import { assertUploadDirsAbsolute } from './lib/upload-dirs.js';
 import { assertDefaultTimezoneValid, DEFAULT_TIMEZONE_ENV } from './lib/default-timezone.js';
 import { getCombinedPresetPattern, listPresets, presetRequiresOrgMode } from './tool-categories.js';
+import { MAIL_LEAN_PRESET } from './lib/mail-lean.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJsonPath = path.join(__dirname, '..', 'package.json');
@@ -94,7 +95,7 @@ program
   )
   .option(
     '--preset <names>',
-    'Use preset tool categories (comma-separated). Available: mail, calendar, files, personal, work, excel, contacts, tasks, onenote, search, users, outlook, onedrive, teams, teams-write, all'
+    'Use preset tool categories (comma-separated). Available: mail, mail-lean, calendar, files, personal, work, excel, contacts, tasks, onenote, search, users, outlook, onedrive, teams, teams-write, all'
   )
   .option('--list-presets', 'List all available presets and exit')
   .option('--list-permissions', 'List all required Graph API permissions and exit')
@@ -218,6 +219,8 @@ export interface CommandOptions {
   userFields?: string;
   extraScopes?: string;
   preset?: string;
+  /** Set by --preset mail-lean: compact mail read tools (lib/mail-lean.ts). */
+  mailLean?: boolean;
   listPresets?: boolean;
   listPermissions?: boolean;
   orgMode?: boolean;
@@ -330,6 +333,16 @@ export function parseArgs(): CommandOptions {
       options.enabledTools = getCombinedPresetPattern(presetNames, {
         attachmentUrls: Boolean(options.http && options.enableAttachmentUrls),
       });
+
+      // mail-lean is read-only by definition and swaps in the compact mail tool shapes,
+      // which the discovery surface does not serve.
+      if (presetNames.includes(MAIL_LEAN_PRESET)) {
+        if (options.discovery) {
+          throw new Error(`--preset ${MAIL_LEAN_PRESET} cannot be combined with --discovery`);
+        }
+        options.mailLean = true;
+        options.readOnly = true;
+      }
 
       const requiresOrgMode = presetNames.some((preset: string) => presetRequiresOrgMode(preset));
       if (requiresOrgMode && !options.orgMode) {
