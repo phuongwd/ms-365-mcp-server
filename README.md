@@ -732,7 +732,7 @@ npx @softeria/ms-365-mcp-server --preset mail
 npx @softeria/ms-365-mcp-server --list-presets  # See all available presets
 ```
 
-Available presets: `mail`, `calendar`, `files`, `personal`, `work`, `excel`, `contacts`, `tasks`, `onenote`, `search`, `users`, `outlook`, `onedrive`, `teams`, `teams-write`, `all`
+Available presets: `mail`, `mail-lean`, `calendar`, `files`, `personal`, `work`, `excel`, `contacts`, `tasks`, `onenote`, `search`, `users`, `outlook`, `onedrive`, `teams`, `teams-write`, `all`
 
 See **[PRESETS.md](PRESETS.md)** for the full list of tools each preset unlocks (regenerated on `npm run generate`).
 
@@ -753,6 +753,65 @@ The `teams-write` preset is the send-only counterpart to `--read-only`: send in 
 ```bash
 npx @softeria/ms-365-mcp-server --org-mode --preset teams-write
 ```
+
+### Lean read-only mail (`mail-lean`)
+
+For an agent that reads mail on a schedule and pays per token. The preset turns on
+`--read-only` and serves three tools with one-line descriptions, a few parameters and
+compact JSON results instead of raw Graph objects:
+
+| Tool                 | Parameters                                        | Returns                                                                                                          |
+| -------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `list-mail-messages` | `folder`, `search` (KQL), `filter`, `top`, `next` | `{ messages: [{ id, subject, from, received, isRead, hasAttachments, preview, webLink }], next? }`, newest first |
+| `get-mail-message`   | `id`, `maxChars`                                  | the same fields plus `to`, `cc`, and `body` as plain text, with `truncated: true` when cut                       |
+| `list-mail-folders`  | `parent`                                          | `[{ id, name, unread, total, children? }]`                                                                       |
+
+The body is plain text: HTML is stripped, quoted reply history is cut (forwards keep it),
+and so is a signature below a `-- ` line or a trailing "Sent from my iPhone". It is capped at
+4,000 characters (`MS365_MCP_LEAN_BODY_CHARS`, or `maxChars` per call); the list preview at 160
+(`MS365_MCP_LEAN_PREVIEW_CHARS`). The only scope requested is `Mail.Read`, and the server
+instructions sent at `initialize` shrink to one line. The preset cannot be combined with
+`--discovery`. Without the preset, these tools behave as before.
+
+```bash
+npx @softeria/ms-365-mcp-server --preset mail-lean
+```
+
+**Two accounts in two tenants.** One server serves both; every tool then takes `account`,
+the email address (matched case-insensitively). Log in each account once, with the same
+preset so the login asks only for `Mail.Read`:
+
+```bash
+npx @softeria/ms-365-mcp-server --preset mail-lean --login   # sign in as the first account
+npx @softeria/ms-365-mcp-server --preset mail-lean --login   # sign in as the second account
+npx @softeria/ms-365-mcp-server --list-accounts
+```
+
+```json
+{
+  "tool": "list-mail-messages",
+  "arguments": { "account": "you@second-tenant.example", "filter": "isRead eq false" }
+}
+```
+
+**If a tenant refuses the default app** ("Need admin approval" at sign-in), its admin has to
+consent to an app. Either the admin grants consent to the default app for `Mail.Read`, or you
+use your own app registration:
+
+1. In Microsoft Entra ID, register an app with "Accounts in any organizational directory"
+   (multitenant), so the same app works for both tenants.
+2. Under Authentication, set "Allow public client flows" to Yes (device code login).
+3. Under API permissions, add the delegated Microsoft Graph permissions `Mail.Read`,
+   `User.Read` and `offline_access`. The admin of each tenant that blocks user consent grants
+   consent for this app.
+4. Set `MS365_MCP_CLIENT_ID` to the app's client id (the server reads it in
+   `src/secrets.ts`; it falls back to the default app when unset). Leave
+   `MS365_MCP_TENANT_ID` unset (it defaults to `common`), so accounts from both tenants can sign in.
+5. Log in both accounts again: tokens from the default app do not carry over to a new client id.
+
+The client id applies to the whole server, so both accounts use the same app. If the two
+tenants need different apps, run two servers instead, each with its own
+`MS365_MCP_CLIENT_ID`, `MS365_MCP_TENANT_ID` and `MS365_MCP_TOKEN_CACHE_PATH`.
 
 ## Dynamic Tool Discovery
 
